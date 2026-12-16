@@ -21,9 +21,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 /* Liste recue de la pointeuse (sans base), completee par la base si elle repond. */
 $users = deviceUsers();
 $fps = array();
+foreach (deviceFingers() as $pin => $f) $fps[$pin] = count($f);
 try {
+    $db = array();
     foreach (sb('GET', 'pt_users?order=pin.asc&limit=1000') as $u) $users[$u['pin']] = $u['name'];
-    foreach (sb('GET', 'pt_fingers?select=pin&limit=10000') as $f) $fps[$f['pin']] = ($fps[$f['pin']] ?? 0) + 1;
+    foreach (sb('GET', 'pt_fingers?select=pin&limit=10000') as $f) $db[$f['pin']] = ($db[$f['pin']] ?? 0) + 1;
+    foreach ($db as $pin => $n) $fps[$pin] = max($fps[$pin] ?? 0, $n);
 } catch (Throwable $e) { error_log('API base indisponible: ' . $e->getMessage()); }
 
 if (!$users && $msg === '') $msg = 'En attente de la pointeuse, actualisez dans 30 s';

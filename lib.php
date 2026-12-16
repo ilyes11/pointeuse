@@ -28,6 +28,11 @@ function sb($method, $path, $body = null, $prefer = null) {
 
 /* Liste des utilisateurs envoyee par la pointeuse (fichier local, sans base). */
 function usersFile() { return sys_get_temp_dir() . '/pt_users.json'; }
+function fpsFile() { return sys_get_temp_dir() . '/pt_fps.json'; }
+function deviceFingers() {
+    $j = is_file(fpsFile()) ? json_decode(file_get_contents(fpsFile()), true) : null;
+    return is_array($j) ? $j : array();
+}
 function askFile() { return sys_get_temp_dir() . '/pt_ask'; }
 function deviceUsers() {
     $j = is_file(usersFile()) ? json_decode(file_get_contents(usersFile()), true) : null;

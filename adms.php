@@ -21,7 +21,7 @@ if (strpos($path, 'getrequest') !== false) {
         @unlink(askFile());
         touch($stamp);
         error_log('ADMS USERS demande envoyee a ' . $sn);
-        echo 'C:' . time() . ":DATA QUERY USERINFO\n";
+        echo 'C:' . time() . ":DATA QUERY USERINFO\n" . 'C:' . (time() + 1) . ":DATA QUERY FINGERTMP\n";
         exit;
     }
     echo 'OK'; exit;
@@ -45,6 +45,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $table !== 'ATTLOG' && $sn === trim
         file_put_contents(usersFile(), json_encode($got + deviceUsers(), JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
         error_log('ADMS USERS recus: ' . count($got));
     }
+}
+
+/* Empreintes : on garde seulement les numeros de doigt par ID (jamais le modele biometrique). */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $table !== 'ATTLOG' && $sn === trim(cfg('ADMS_MAIN_SN'))
+    && preg_match_all('/^FP PIN=(\d+)\tFID=(\d+)\t/m', file_get_contents('php://input'), $fp, PREG_SET_ORDER)) {
+    $all = deviceFingers();
+    foreach ($fp as $x) $all[$x[1]][$x[2]] = 1;
+    file_put_contents(fpsFile(), json_encode($all), LOCK_EX);
+    error_log('ADMS EMPREINTES recues: ' . count($fp));
 }
 
 if ($table !== 'ATTLOG') { echo 'OK'; exit; }
