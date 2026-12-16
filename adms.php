@@ -12,7 +12,20 @@ error_log('ADMS REQ: ' . $_SERVER['REQUEST_METHOD'] . ' ' . $path . ' SN=' . $sn
     . ' table=' . (isset($_GET['table']) ? $_GET['table'] : '-')
     . ' ip=' . (isset($_SERVER['HTTP_X_FORWARDED_FOR']) ? $_SERVER['HTTP_X_FORWARDED_FOR'] : $_SERVER['REMOTE_ADDR']));
 
-if (strpos($path, 'getrequest') !== false) { echo 'OK'; exit; }
+if (strpos($path, 'getrequest') !== false) {
+    /* Demande la liste des utilisateurs : sur demande, ou si on ne l'a pas encore (1 essai / 10 min). */
+    $main = trim(cfg('ADMS_MAIN_SN'));
+    $stamp = sys_get_temp_dir() . '/pt_asked';
+    $auto = !is_file(usersFile()) && (!is_file($stamp) || time() - filemtime($stamp) > 600);
+    if ($sn === $main && (is_file(askFile()) || $auto)) {
+        @unlink(askFile());
+        touch($stamp);
+        error_log('ADMS USERS demande envoyee a ' . $sn);
+        echo 'C:' . time() . ":DATA QUERY USERINFO\n";
+        exit;
+    }
+    echo 'OK'; exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {            // handshake / options
     echo "GET OPTION FROM: $sn\nStamp=9999\nOpStamp=9999\nErrorDelay=30\nDelay=10\nTimeZone=1\n"
@@ -21,6 +34,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {            // handshake / options
 }
 
 $table = isset($_GET['table']) ? $_GET['table'] : '';
+
+/* Lignes utilisateurs : "USER PIN=1<tab>Name=..." (ou "PIN=1<tab>Name=..."). */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $table !== 'ATTLOG' && $sn === trim(cfg('ADMS_MAIN_SN'))) {
+    $got = array();
+    foreach (preg_split('/\r?\n/', file_get_contents('php://input')) as $line) {
+        if (preg_match('/^(?:USER )?PIN=(\d+)\t(?:.*?\t)?Name=([^\t]*)/i', trim($line), $m)) $got[$m[1]] = $m[2];
+    }
+    if ($got) {
+        file_put_contents(usersFile(), json_encode($got + deviceUsers(), JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
+        error_log('ADMS USERS recus: ' . count($got));
+    }
+}
+
 if ($table !== 'ATTLOG') { echo 'OK'; exit; }
 
 /* ---- Logique identique a pointe_elev.php (notifyNew), adaptee au mode "push" ---- */

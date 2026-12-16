@@ -6,16 +6,28 @@ $pass = cfg('ADMIN_PASS');
 if ($pass === '' || !isset($_SERVER['PHP_AUTH_PW']) || !hash_equals($pass, $_SERVER['PHP_AUTH_PW'])) {
     http_response_code(401); exit("M\tMot de passe incorrect\n");
 }
-try {
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        if (!isset($_SERVER['HTTP_X_API'])) { http_response_code(403); exit; }
-        echo "M\t" . act($_POST) . " commande(s) en attente\n";
+$msg = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!isset($_SERVER['HTTP_X_API'])) { http_response_code(403); exit; }
+    if (($_POST['do'] ?? '') === 'import') {
+        touch(askFile());
+        $msg = 'Liste demandee a la pointeuse, actualisez dans 30 s';
+    } else {
+        try { $msg = act($_POST) . ' commande(s) en attente'; }
+        catch (Throwable $e) { $msg = 'Action impossible : ' . clean($e->getMessage()); }
     }
-    foreach (allSns() as $sn) echo "S\t$sn\t" . ($sn === mainSn() ? 1 : 0) . "\n";
-    $fps = array();
+}
+
+/* Liste recue de la pointeuse (sans base), completee par la base si elle repond. */
+$users = deviceUsers();
+$fps = array();
+try {
+    foreach (sb('GET', 'pt_users?order=pin.asc&limit=1000') as $u) $users[$u['pin']] = $u['name'];
     foreach (sb('GET', 'pt_fingers?select=pin&limit=10000') as $f) $fps[$f['pin']] = ($fps[$f['pin']] ?? 0) + 1;
-    foreach (sb('GET', 'pt_users?order=pin.asc&limit=1000') as $u)
-        echo "U\t{$u['pin']}\t{$u['name']}\t" . ($fps[$u['pin']] ?? 0) . "\n";
-    foreach (sb('GET', 'pt_cmds?select=id,sn,status&order=id.desc&limit=1') as $c)
-        echo "C\t{$c['id']}\t{$c['sn']}\t{$c['status']}\n";
-} catch (Exception $e) { http_response_code(500); echo "M\t" . clean($e->getMessage()) . "\n"; }
+} catch (Throwable $e) { error_log('API base indisponible: ' . $e->getMessage()); }
+
+if (!$users && $msg === '') $msg = 'En attente de la pointeuse, actualisez dans 30 s';
+if ($msg !== '') echo "M\t$msg\n";
+foreach (allSns() as $sn) echo "S\t$sn\t" . ($sn === mainSn() ? 1 : 0) . "\n";
+ksort($users);
+foreach ($users as $pin => $name) echo "U\t$pin\t" . clean($name) . "\t" . ($fps[$pin] ?? 0) . "\n";

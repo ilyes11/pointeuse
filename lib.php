@@ -25,3 +25,11 @@ function sb($method, $path, $body = null, $prefer = null) {
     if ($code < 200 || $code >= 300) throw new Exception('Supabase HTTP ' . $code . ' : ' . substr($resp, 0, 200));
     return json_decode($resp, true);
 }
+
+/* Liste des utilisateurs envoyee par la pointeuse (fichier local, sans base). */
+function usersFile() { return sys_get_temp_dir() . '/pt_users.json'; }
+function askFile() { return sys_get_temp_dir() . '/pt_ask'; }
+function deviceUsers() {
+    $j = is_file(usersFile()) ? json_decode(file_get_contents(usersFile()), true) : null;
+    return is_array($j) ? $j : array();
+}
