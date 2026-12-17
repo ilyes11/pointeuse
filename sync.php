@@ -17,12 +17,17 @@ function deviceBuffer($users, $fps) {
     foreach ($fps as $f) $d[$f['pin']]['fp'][$f['fid']] = 1;
     if ($d) file_put_contents(deviceFile('new'), json_encode($d, JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
 }
-/* Demande la liste a la pointeuse a chaque clic sur Actualiser (10 s mini entre deux demandes).
-   Les anciennes demandes sont supprimees : pt_cmds garde au plus 2 lignes DATA QUERY. */
+/* Demande la liste a la pointeuse a chaque clic sur Actualiser.
+   - Si une demande est encore en cours (moins de 3 min), on n'en refait pas une : sinon on
+     effacerait la liste en train d'arriver.
+   - Les anciennes demandes terminees sont supprimees : pt_cmds garde au plus 2 lignes DATA QUERY. */
 function askDevice() {
     $stamp = deviceFile('ask');
-    if (is_file($stamp) && time() - filemtime($stamp) < 10) return;
-    sb('DELETE', 'pt_cmds?sn=eq.' . rawurlencode(mainSn()) . '&cmd=like.' . rawurlencode('DATA QUERY*'));
+    $age = is_file($stamp) ? time() - filemtime($stamp) : 9999;
+    $q = 'pt_cmds?sn=eq.' . rawurlencode(mainSn()) . '&cmd=like.' . rawurlencode('DATA QUERY*');
+    if ($age < 10) return;
+    if ($age < 180 && sb('GET', $q . '&status=in.(pending,sent)&select=id&limit=1')) return;   // demande en cours
+    sb('DELETE', $q);
     @unlink(deviceFile('new'));
     if (queue(array(mainSn()), array('DATA QUERY USERINFO', 'DATA QUERY FINGERTMP'))) touch($stamp);
 }
