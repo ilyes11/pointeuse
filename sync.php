@@ -17,10 +17,15 @@ function deviceBuffer($users, $fps) {
     foreach ($fps as $f) $d[$f['pin']]['fp'][$f['fid']] = 1;
     if ($d) file_put_contents(deviceFile('new'), json_encode($d, JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
 }
-/* Demande la liste a la pointeuse (1 fois / 30 s au plus). */
+/* Demande la liste a la pointeuse : seulement si la liste manque ou a plus de 5 min
+   (ou apres une modification, voir act()). Les anciennes demandes sont supprimees
+   pour que pt_cmds ne grossisse pas : au plus 2 lignes DATA QUERY a la fois. */
+define('DEVICE_LIST_MAX_AGE', 300);
 function askDevice() {
     $stamp = deviceFile('ask');
-    if (is_file($stamp) && time() - filemtime($stamp) < 30) return;
+    if (is_file($stamp) && is_file(deviceFile()) && time() - filemtime($stamp) < DEVICE_LIST_MAX_AGE) return;
+    if (is_file($stamp) && time() - filemtime($stamp) < 60) return;   // une demande vient d'etre faite
+    sb('DELETE', 'pt_cmds?sn=eq.' . rawurlencode(mainSn()) . '&cmd=like.' . rawurlencode('DATA QUERY*'));
     @unlink(deviceFile('new'));
     if (queue(array(mainSn()), array('DATA QUERY USERINFO', 'DATA QUERY FINGERTMP'))) touch($stamp);
 }
@@ -98,6 +103,7 @@ function act($in) {
         $n = 0;
         if ($do === 'import') {
             $n = queue(array(mainSn()), array('DATA QUERY USERINFO', 'DATA QUERY FINGERTMP'));
+            if ($n) { @unlink(deviceFile('new')); touch(deviceFile('ask')); }
         } elseif (!$sns) {
             throw new Exception('Cochez au moins une pointeuse.');
         } elseif ($do === 'save') {
@@ -125,5 +131,7 @@ function act($in) {
                 sb('DELETE', 'pt_users?pin=eq.' . $p);
             }
         }
+    // Apres une modification, la prochaine lecture redemande la liste a la pointeuse
+    if ($do === 'save' || $do === 'delete') @unlink(deviceFile('ask'));
     return $n;
 }
