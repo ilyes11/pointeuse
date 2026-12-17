@@ -2,6 +2,7 @@
 /* Endpoint ADMS : la pointeuse ZKTeco envoie ici ses pointages.
    Chaque pointage => une notification au parent (table notifications existante). */
 require __DIR__ . '/lib.php';
+require_once __DIR__ . '/sync.php';   // AJOUT : fonctions de commandes (pendingCommands, commandResults)
 header('Content-Type: text/plain');
 
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -14,6 +15,7 @@ error_log('ADMS REQ: ' . $_SERVER['REQUEST_METHOD'] . ' ' . $path . ' SN=' . $sn
 
 if (strpos($path, 'getrequest') !== false) {
     /* Demande la liste des utilisateurs : sur demande, ou si on ne l'a pas encore (1 essai / 10 min). */
+    $out = '';
     $main = trim(cfg('ADMS_MAIN_SN'));
     $stamp = sys_get_temp_dir() . '/pt_asked';
     $auto = !is_file(usersFile()) && (!is_file($stamp) || time() - filemtime($stamp) > 600);
@@ -21,9 +23,22 @@ if (strpos($path, 'getrequest') !== false) {
         @unlink(askFile());
         touch($stamp);
         error_log('ADMS USERS demande envoyee a ' . $sn);
-        echo 'C:' . time() . ":DATA QUERY USERINFO\n" . 'C:' . (time() + 1) . ":DATA QUERY FINGERTMP\n";
-        exit;
+        $out .= 'C:' . time() . ":DATA QUERY USERINFO\n" . 'C:' . (time() + 1) . ":DATA QUERY FINGERTMP\n";
     }
+    /* AJOUT : commandes en attente (page web / Java) pour cette pointeuse */
+    if (in_array($sn, allSns(), true)) {
+        try {
+            $pc = pendingCommands($sn);
+            if ($pc !== 'OK') { $out .= $pc; error_log('ADMS CMD envoyees a ' . $sn); }
+        } catch (Throwable $e) { error_log('ADMS CMD erreur: ' . $e->getMessage()); }
+    }
+    echo $out !== '' ? $out : 'OK'; exit;
+}
+
+/* AJOUT : resultat d'une commande envoyee par la pointeuse */
+if (strpos($path, 'devicecmd') !== false) {
+    try { commandResults($sn, file_get_contents('php://input')); }
+    catch (Throwable $e) { error_log('ADMS CMD resultat erreur: ' . $e->getMessage()); }
     echo 'OK'; exit;
 }
 
