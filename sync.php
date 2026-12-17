@@ -40,18 +40,6 @@ function askDevice() {
     if (queue(array(mainSn()), array('DATA QUERY USERINFO', 'DATA QUERY FINGERTMP'))) touch($stamp);
 }
 
-/* Attend (70 s max) que la pointeuse ait renvoye la liste demandee : un seul clic suffit. */
-function waitDevice($max = 70) {
-    $stamp = deviceFile('ask');
-    if (!is_file($stamp)) return;
-    set_time_limit($max + 20);
-    for ($t = 0; $t < $max; $t++) {
-        clearstatcache();
-        if (is_file(deviceFile()) && filemtime(deviceFile()) >= filemtime($stamp)) return;
-        sleep(1);
-    }
-}
-
 /* Lignes OPERLOG de la pointeuse principale : USER ... et FP ... */
 function receiveOperlog($body) {
     $users = array(); $fps = array();
