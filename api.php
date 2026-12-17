@@ -14,7 +14,7 @@ try {
     foreach (allSns() as $sn) echo "S\t$sn\t" . ($sn === mainSn() ? 1 : 0) . "\n";
     $users = sb('GET', 'pt_users?order=pin.asc&limit=1000');
     // Liste affichee : celle de la pointeuse, pas pt_users
-    if ($_SERVER['REQUEST_METHOD'] === 'GET') askDevice();
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') { askDevice(); waitDevice(); }
     $device = readDevice(deviceFile());
     ksort($device);
     foreach ($device as $p => $d)
