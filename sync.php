@@ -17,6 +17,14 @@ function deviceBuffer($users, $fps) {
     foreach ($fps as $f) $d[$f['pin']]['fp'][$f['fid']] = 1;
     if ($d) file_put_contents(deviceFile('new'), json_encode($d, JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
 }
+/* Apres ajout / suppression, on corrige tout de suite la liste affichee (sans attendre la pointeuse). */
+function deviceEdit($set = array(), $remove = array()) {
+    if (!is_file(deviceFile())) return;
+    $d = readDevice(deviceFile());
+    foreach ($set as $p => $name) $d[$p]['name'] = $name;
+    foreach ($remove as $p) unset($d[$p]);
+    file_put_contents(deviceFile(), json_encode($d, JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
+}
 /* Demande la liste a la pointeuse a chaque clic sur Actualiser.
    - Si une demande est encore en cours (moins de 3 min), on n'en refait pas une : sinon on
      effacerait la liste en train d'arriver.
@@ -114,6 +122,7 @@ function act($in) {
             $u['name'] = $name;
             saveUsers(array($u));
             $n = queue($sns, array(userCmd($u)));
+            if (in_array(mainSn(), $sns, true)) deviceEdit(array($pin => $name));
         } elseif (!$pins) {
             throw new Exception('Cochez au moins un utilisateur.');
         } elseif ($do === 'migrate') {
@@ -131,6 +140,7 @@ function act($in) {
                 $n += queue($sns, array("DATA DELETE USERINFO PIN=$p"));
                 sb('DELETE', 'pt_users?pin=eq.' . $p);
             }
+            if (in_array(mainSn(), $sns, true)) deviceEdit(array(), $pins);
         }
     return $n;
 }
